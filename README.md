@@ -15,7 +15,7 @@ python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 python manage.py migrate
-python manage.py load_data       # about 15 seconds, once
+python manage.py load_data       # about 20 seconds, once
 python manage.py runserver
 ```
 
@@ -29,7 +29,7 @@ Tests: `python manage.py test`
 
 | Parameter | Required | Meaning |
 |---|---|---|
-| `start`, `finish` | yes | `City, ST`, a street address, or `lat,lon` |
+| `start`, `finish` | yes | `City, ST`, a ZIP code, a street address, or `lat,lon` |
 | `initial_range` | no | Miles of fuel in the tank at the start, 0-500 (default 500) |
 | `min_saving` | no | Dollars a stop must save to be worth making (default 5; 0 gives the absolute minimum cost) |
 
@@ -39,10 +39,11 @@ Tests: `python manage.py test`
   "start": {...}, "finish": {...},
   "summary": {
     "distance_miles": 2793.9, "duration_hours": 49.7, "fuel_stops": 7,
-    "total_fuel_cost": 699.89, "currency": "USD",
+    "total_fuel_cost": 867.34, "cost_at_stops": 699.89, "currency": "USD",
     "gallons_used": 279.39, "gallons_purchased": 229.39
   },
   "assumptions": {...},
+  "starting_fuel": { "gallons": 50.0, "price_per_gallon": 3.349, "cost": 167.45 },
   "fuel_stops": [
     { "stop": 1, "name": "SHEETZ #639", "city": "Youngstown", "state": "OH", "mile": 390.1,
       "price_per_gallon": 3.059, "gallons": 5.62, "cost": 17.19, ... }
@@ -56,9 +57,10 @@ Errors: `400` invalid or non-US location, `422` no driving route or no station w
 
 ## How it works
 
-1. **Geocode offline.** City names are looked up in a local GeoNames table. Only street
-   addresses go to an external geocoder (Nominatim).
-2. **Route.** One OSRM call returns the full route. It is cached for 24 hours.
+1. **Geocode offline.** Cities (GeoNames) and ZIP codes are looked up in a local table. Only
+   street addresses go to an external geocoder (Nominatim).
+2. **Route.** One OSRM call returns the full route. Routes and finished plans are
+   cached for 24 hours.
 3. **Match stations.** One NumPy matrix product compares all 6,620 stations with a point on
    every mile of the route and keeps those within 10 miles.
 4. **Optimise.** A greedy algorithm finds the minimum cost: at each station, buy just enough to
@@ -67,17 +69,17 @@ Errors: `400` invalid or non-US location, `422` no driving route or no station w
 
 | Trip | External calls |
 |---|---|
-| City or coordinates | 1 |
+| City, ZIP code or coordinates | 1 |
 | Street address | +1 for each address |
 | Repeated trip, or opening its map | 0 |
 
 ## Decisions and assumptions
 
-- **The tank is full at the start**, and `total_fuel_cost` is the money spent at stations on the
-  way. A trip under 500 miles therefore costs $0 by default. Use `initial_range=0` to pay for all
-  the fuel.
-- **Fewer stops over cents.** The absolute minimum for New York to Los Angeles is $693.80 with
-  17 stops. The default plan costs $699.89 with 7.
+- **The tank is full at the start**, and `total_fuel_cost` covers every mile driven. The part of
+  the starting fuel used on the trip is charged at the price of the station nearest to the start.
+  `cost_at_stops` is only the money spent on the way.
+- **Fewer stops over cents.** The absolute minimum for New York to Los Angeles is $693.80 at
+  stations with 17 stops. The default plan costs $699.89 with 7.
 - **Stations are located by city**, because the price list has no coordinates. Expect an error of
   a few miles; the cost of leaving the route is not included.
 - **Same-named towns in one state** are resolved by population and distance to the station's
@@ -95,4 +97,5 @@ replace the in-process cache with Redis. Restart the server after running `load_
 - `data/fuel-prices.csv`: the supplied price list, unmodified.
 - `data/us_places.csv.gz`: derived from [GeoNames](https://www.geonames.org/) (CC BY 4.0). Rebuild
   with `python manage.py build_gazetteer US.zip`.
+- ZIP codes: the [zipcodes](https://github.com/seanpianka/zipcodes) package (MIT).
 - Map data © OpenStreetMap contributors.

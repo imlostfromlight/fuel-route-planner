@@ -9,6 +9,7 @@
     { "name": "Coast to coast, absolute minimum cost", "request": { "method": "GET", "url": "{{base}}/api/route/?start=New York, NY&finish=Los Angeles, CA&min_saving=0" } },
     { "name": "Medium trip (2 stops)", "request": { "method": "GET", "url": "{{base}}/api/route/?start=Chicago, IL&finish=Houston, TX" } },
     { "name": "Short trip, starting with an empty tank", "request": { "method": "GET", "url": "{{base}}/api/route/?start=Austin, TX&finish=Dallas, TX&initial_range=0" } },
+    { "name": "ZIP codes", "request": { "method": "GET", "url": "{{base}}/api/route/?start=60601&finish=77002" } },
     { "name": "Street address", "request": { "method": "GET", "url": "{{base}}/api/route/?start=1600 Pennsylvania Ave NW, Washington, DC&finish=Atlanta, GA" } },
     { "name": "Error: outside the USA", "request": { "method": "GET", "url": "{{base}}/api/route/?start=Toronto, ON&finish=Dallas, TX" } },
     { "name": "Error: no driving route", "request": { "method": "GET", "url": "{{base}}/api/route/?start=Honolulu, HI&finish=Dallas, TX" } }

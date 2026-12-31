@@ -2,9 +2,9 @@ from django.db import models
 
 
 class Place(models.Model):
-    """A US town or city, used to geocode without calling an external API."""
+    """A US town or ZIP code, used to geocode without calling an external API."""
 
-    key = models.CharField(max_length=200)  # normalised name, see geocoding.normalise
+    key = models.CharField(max_length=200)  # geocoding.normalise(name), or the ZIP code
     name = models.CharField(max_length=200)
     state = models.CharField(max_length=2)
     latitude = models.FloatField()

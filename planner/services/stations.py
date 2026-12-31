@@ -28,6 +28,15 @@ def _load_stations():
     return stations, unit_vectors(points)
 
 
+def nearest_station(latitude, longitude):
+    """The station closest to a point, or None if no stations are loaded."""
+    stations, vectors = _load_stations()
+    if not stations:
+        return None
+    point = unit_vectors(np.array([(latitude, longitude)]))[0]
+    return stations[int((vectors @ point).argmax())]
+
+
 def stations_along(route):
     """Stations within the corridor, ordered by position along the route."""
     stations, vectors = _load_stations()

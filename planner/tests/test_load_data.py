@@ -1,6 +1,6 @@
 from django.test import SimpleTestCase
 
-from planner.management.commands.load_data import build_stations
+from planner.management.commands.load_data import build_stations, zip_places
 from planner.models import Place
 
 
@@ -21,6 +21,15 @@ def place(key, state, latitude, longitude, population=0):
         key=key, name=key, state=state, latitude=latitude, longitude=longitude,
         population=population,
     )  # fmt: skip
+
+
+class ZipPlacesTests(SimpleTestCase):
+    def test_zip_codes_have_real_positions(self):
+        places = {p.key: p for p in zip_places()}
+        self.assertEqual(str(places["60601"]), "Chicago, IL")
+        self.assertAlmostEqual(places["60601"].latitude, 41.89, delta=0.05)
+        self.assertAlmostEqual(places["60601"].longitude, -87.62, delta=0.05)
+        self.assertNotIn("09001", places)  # military
 
 
 class BuildStationsTests(SimpleTestCase):

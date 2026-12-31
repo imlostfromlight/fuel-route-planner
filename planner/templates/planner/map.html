@@ -53,10 +53,10 @@
 
     <form action="{% url 'route-map' %}" id="trip">
       <label class="wide">Start
-        <input name="start" value="{{ query.start }}" placeholder="City, ST or street address" maxlength="200" required>
+        <input name="start" value="{{ query.start }}" placeholder="City, ST, ZIP code or address" maxlength="200" required>
       </label>
       <label class="wide">Finish
-        <input name="finish" value="{{ query.finish }}" placeholder="City, ST or street address" maxlength="200" required>
+        <input name="finish" value="{{ query.finish }}" placeholder="City, ST, ZIP code or address" maxlength="200" required>
       </label>
       <label>Fuel at start
         <select name="initial_range">
@@ -81,6 +81,7 @@
       <p class="muted">{{ plan.summary.distance_miles }} miles, about {{ plan.summary.duration_hours }} hours.
         {{ plan.summary.gallons_purchased }} gallons bought at
         {{ plan.summary.fuel_stops }} stop{{ plan.summary.fuel_stops|pluralize }}.</p>
+      <p class="muted">Total: ${{ plan.starting_fuel.cost }} for the starting fuel used, ${{ plan.summary.cost_at_stops }} at stops.</p>
       {% if not plan.fuel_stops %}<p>The fuel you start with is enough for this trip.</p>{% endif %}
       <ol>
         {% for stop in plan.fuel_stops %}

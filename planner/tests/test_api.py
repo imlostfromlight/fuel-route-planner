@@ -41,6 +41,10 @@ def osrm_route(points, miles):
 # A straight road along the 40th parallel, 1000 miles from west to east.
 ROAD = osrm_route([(40, -100), (40, -90), (40, -80)], 1000)
 
+US_ADDRESS = {
+    "display_name": "Main St", "lat": "40", "lon": "-100", "address": {"country_code": "us"},
+}  # fmt: skip
+
 
 class RouteApiTests(TestCase):
     @classmethod
@@ -49,6 +53,7 @@ class RouteApiTests(TestCase):
             [
                 Place(key="westville", name="Westville", state="NE", latitude=40, longitude=-100),
                 Place(key="eastville", name="Eastville", state="OH", latitude=40, longitude=-80),
+                Place(key="69001", name="Westville", state="NE", latitude=40, longitude=-100),
             ]
         )
         for opis_id, latitude, longitude, price in [
@@ -81,7 +86,10 @@ class RouteApiTests(TestCase):
         # 1000 miles = 100 gallons, 50 of them already in the tank.
         self.assertAlmostEqual(data["summary"]["gallons_purchased"], 50, places=1)
         # Fill up at mile 400 (40 gal x $3), top up at mile 600 (10 gal x $4).
-        self.assertAlmostEqual(float(data["summary"]["total_fuel_cost"]), 160, delta=1)
+        self.assertAlmostEqual(float(data["summary"]["cost_at_stops"]), 160, delta=1)
+        # The starting 50 gallons count at the price nearest to the start, $3.
+        self.assertAlmostEqual(float(data["starting_fuel"]["cost"]), 150, delta=1)
+        self.assertAlmostEqual(float(data["summary"]["total_fuel_cost"]), 310, delta=1)
         self.assertEqual(data["route"]["type"], "LineString")
         self.assertEqual(data["route"]["coordinates"][0], [-100, 40])
         self.assertEqual(data["route"]["coordinates"][-1], [-80, 40])
@@ -93,13 +101,37 @@ class RouteApiTests(TestCase):
         self.assertEqual(self.routing.call_count, 1)
         self.assertEqual(self.nominatim.call_count, 0)
 
-    def test_total_equals_sum_of_stop_costs(self):
+    def test_total_equals_sum_of_parts(self):
         data = self.get().json()
-        total = sum(round(float(s["cost"]) * 100) for s in data["fuel_stops"])
+        parts = [data["starting_fuel"], *data["fuel_stops"]]
+        total = sum(round(float(part["cost"]) * 100) for part in parts)
         self.assertEqual(total, round(float(data["summary"]["total_fuel_cost"]) * 100))
 
+    def test_only_the_starting_fuel_used_is_charged(self):
+        self.routing.return_value = osrm_route([(40, -100), (40, -96)], 200)
+        data = self.get().json()
+        self.assertEqual(data["fuel_stops"], [])
+        self.assertEqual(float(data["summary"]["total_fuel_cost"]), 60)  # 20 gal x $3
+
+    def test_different_options_are_not_served_from_the_same_cache_entry(self):
+        full = self.get().json()
+        half = self.get(initial_range=450).json()
+        self.assertNotEqual(full["summary"], half["summary"])
+        self.assertEqual(self.routing.call_count, 1)
+
+    def test_zip_code_needs_no_external_geocoder(self):
+        self.assertEqual(self.get(start="69001").json()["start"]["name"], "Westville, NE")
+        self.assertEqual(self.nominatim.call_count, 0)
+
+    def test_foreign_place_is_refused(self):
+        self.nominatim.return_value = [
+            {"display_name": "Toronto", "lat": "43.6", "lon": "-79.4",
+             "address": {"country_code": "ca"}}
+        ]  # fmt: skip
+        self.assertEqual(self.get(start="Toronto, Canada").status_code, 400)
+
     def test_street_address_falls_back_to_nominatim(self):
-        self.nominatim.return_value = [{"display_name": "Main St", "lat": "40", "lon": "-100"}]
+        self.nominatim.return_value = [US_ADDRESS]
         response = self.get(start="1 Main Street, Westville, NE 12345")
         self.assertEqual(response.json()["start"]["name"], "Main St")
         self.assertEqual(self.nominatim.call_count, 1)
@@ -138,9 +170,7 @@ class RouteApiTests(TestCase):
         self.assertEqual(data["fuel_stops"], [])
 
     def test_map_escapes_user_input(self):
-        self.nominatim.return_value = [
-            {"display_name": "</script><b>x</b>", "lat": "40", "lon": "-100"}
-        ]
+        self.nominatim.return_value = [US_ADDRESS | {"display_name": "</script><b>x</b>"}]
         response = self.get("/map/", start="1 Main Street, Westville, NE 12345")
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, "<b>x</b>")

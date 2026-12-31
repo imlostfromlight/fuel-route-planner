@@ -52,10 +52,10 @@ def normalise(name):
 
 
 def geocode(text):
-    """Accepts 'lat,lon', 'City, ST', 'City, State', 'City' or a street address."""
+    """Accepts 'lat,lon', 'City, ST', 'City, State', 'City', a ZIP code or an address."""
     if match := _COORDINATES.match(text):
         return _from_coordinates(float(match[1]), float(match[2]))
-    # "Toronto, ON": the US-only geocoder would find some street called Toronto instead.
+    # "Toronto, ON" can be refused without an external call.
     region = _REGION_CODE.search(text)
     if region and region[1].upper() not in STATE_CODES | {"US"}:
         raise LocationNotFound(f"'{text}' is not within the USA.")
@@ -106,11 +106,13 @@ def _from_nominatim(text):
     if location is None:
         results = get_json(
             f"{settings.NOMINATIM_URL}/search",
-            {"q": text, "format": "jsonv2", "countrycodes": "us", "limit": 1},
+            {"q": text, "format": "jsonv2", "addressdetails": 1, "limit": 1},
         )
-        if not isinstance(results, list) or not results:
+        # Search the whole world, then check the country. A search limited to the US
+        # answers "Toronto, Canada" with a street in Little Canada, Minnesota.
+        hit = results[0] if isinstance(results, list) and results else {}
+        if hit.get("address", {}).get("country_code") != "us":
             raise LocationNotFound(f"Could not find '{text}' in the USA.")
-        hit = results[0]
         location = Location(hit["display_name"], float(hit["lat"]), float(hit["lon"]))
         cache.set(cache_key, location)
     return location

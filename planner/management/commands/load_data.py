@@ -6,6 +6,7 @@ from collections import defaultdict
 from math import log10
 from statistics import median
 
+import zipcodes
 from django.conf import settings
 from django.core.management.base import BaseCommand
 from django.db import transaction
@@ -18,7 +19,7 @@ DATA_DIR = settings.BASE_DIR / "data"
 
 
 class Command(BaseCommand):
-    help = "Load data/us_places.csv.gz and data/fuel-prices.csv (safe to re-run)"
+    help = "Load places, ZIP codes and fuel prices (safe to re-run)"
 
     @transaction.atomic
     def handle(self, **options):
@@ -35,7 +36,7 @@ class Command(BaseCommand):
                 for row in csv.DictReader(f)
             ]
         Place.objects.all().delete()
-        Place.objects.bulk_create(places, batch_size=5000)
+        Place.objects.bulk_create(places + zip_places(), batch_size=5000)
 
         with open(DATA_DIR / "fuel-prices.csv", encoding="utf-8-sig", newline="") as f:
             rows = [{k: v.strip() for k, v in row.items()} for row in csv.DictReader(f)]
@@ -48,6 +49,22 @@ class Command(BaseCommand):
         )
         if unmatched:
             self.stdout.write(f"No coordinates found for: {', '.join(sorted(unmatched))}")
+
+
+def zip_places():
+    """ZIP codes as places whose key is the code, so geocoding finds them like a city."""
+    return [
+        Place(
+            key=z["zip_code"],
+            name=z["city"],
+            state=z["state"],
+            latitude=float(z["lat"]),
+            longitude=float(z["long"]),
+        )
+        for z in zipcodes.list_all()
+        # Military and some special codes have no position (0, 0).
+        if z["state"] in STATE_CODES and float(z["lat"] or 0)
+    ]
 
 
 def build_stations(rows, places):
